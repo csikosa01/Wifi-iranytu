@@ -106,11 +106,9 @@ void setup() {
 }
 
 void loop() {
-
     static unsigned long previousPrint = 0;
 
     if (millis() - previousPrint >= 2000) {
-
         previousPrint = millis();
 
         Net snapshot[MAX_NETWORKS];
@@ -119,70 +117,91 @@ void loop() {
         memcpy(snapshot, networks, sizeof(networks));
         portEXIT_CRITICAL(&mux);
 
-        Serial.println("\n========== WIFI MERES ==========");
+        int strongestIndex = -1;
+        float strongestAverage = -127;
 
+        unsigned long now = millis();
+
+        // 1. Megkeressük a legerősebb hálózatot
         for (int i = 0; i < MAX_NETWORKS; i++) {
 
-            if (!snapshot[i].used) continue;
-
-            Serial.println();
-            Serial.print("SSID: ");
-            Serial.println(snapshot[i].ssid);
-
-            Serial.print("BAL: ");
-            if (snapshot[i].received[0])
-                Serial.print(snapshot[i].rssi[0]);
-            else
-                Serial.print("--");
-
-            Serial.print(" | KOZEP: ");
-            if (snapshot[i].received[1])
-                Serial.print(snapshot[i].rssi[1]);
-            else
-                Serial.print("--");
-
-            Serial.print(" | JOBB: ");
-            if (snapshot[i].received[2])
-                Serial.print(snapshot[i].rssi[2]);
-            else
-                Serial.print("--");
-
-            Serial.println(" dBm");
-
-            // Csak friss, mindharom merest hasonlitunk ossze
-            unsigned long now = millis();
+            if (!snapshot[i].used) {
+                continue;
+            }
 
             bool valid = true;
+            int sum = 0;
 
             for (int j = 0; j < 3; j++) {
                 if (!snapshot[i].received[j] ||
                     now - snapshot[i].lastSeen[j] > 15000) {
                     valid = false;
+                    break;
                 }
+
+                sum += snapshot[i].rssi[j];
             }
 
             if (!valid) {
-                Serial.println("Irany: nincs eleg meresi adat");
                 continue;
             }
 
-            int difference =
-                snapshot[i].rssi[2] - snapshot[i].rssi[0];
+            float average = sum / 3.0;
 
-            Serial.print("Iranybecsles: ");
-
-            if (difference > 4) {
-                Serial.println("JOBB");
-            }
-            else if (difference < -4) {
-                Serial.println("BAL");
-            }
-            else {
-                Serial.println("KOZEL AZONOS / BIZONYTALAN");
+            if (average > strongestAverage) {
+                strongestAverage = average;
+                strongestIndex = i;
             }
         }
 
-        Serial.println("\n================================");
+        // 2. Kiírjuk a legerősebb hálózatot
+        if (strongestIndex == -1) {
+            Serial.println("Nincs elegendo friss meresi adat!");
+            return;
+        }
+
+        Net target = snapshot[strongestIndex];
+
+        Serial.println();
+        Serial.println("===== LEGEROSEBB WIFI =====");
+
+        Serial.print("SSID: ");
+        Serial.println(target.ssid);
+
+        Serial.print("Bal RSSI: ");
+        Serial.println(target.rssi[0]);
+
+        Serial.print("Kozep RSSI: ");
+        Serial.println(target.rssi[1]);
+
+        Serial.print("Jobb RSSI: ");
+        Serial.println(target.rssi[2]);
+
+        Serial.print("Atlagos RSSI: ");
+        Serial.print(strongestAverage);
+        Serial.println(" dBm");
+
+        // 3. Irány meghatározása
+        int left = target.rssi[0];
+        int center = target.rssi[1];
+        int right = target.rssi[2];
+
+        Serial.print("IRANY: ");
+
+        if (left > center + 4 && left > right + 4) {
+            Serial.println("BALRA FORDULJ!");
+        }
+        else if (right > center + 4 && right > left + 4) {
+            Serial.println("JOBBRA FORDULJ!");
+        }
+        else if (center > left + 4 && center > right + 4) {
+            Serial.println("ELŐRE!");
+        }
+        else {
+            Serial.println("NEM EGYERTELMU - MERJ UJRA!");
+        }
+
+        Serial.println("===========================");
     }
 }
 
