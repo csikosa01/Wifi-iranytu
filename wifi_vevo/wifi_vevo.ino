@@ -4,9 +4,11 @@
 #include <esp_wifi.h>
 
 // Mindegyik ESP32-n mas legyen!
-#define SENSOR_ID 1
+#define SENSOR_ID 3
 
 #define ESPNOW_CHANNEL 1
+
+#define LED_PIN 2
 
 // ESP-NOW broadcast cim
 uint8_t broadcastAddress[] = {
@@ -27,6 +29,9 @@ void setup() {
     Serial.begin(115200);
 
     WiFi.mode(WIFI_STA);
+
+    pinMode(LED_PIN, OUTPUT);
+    digitalWrite(LED_PIN, LOW);
 
     // ESP-NOW csatorna beallitasa
     esp_wifi_set_channel(
@@ -69,6 +74,16 @@ void loop() {
 
     Serial.print("Talalt halozatok: ");
     Serial.println(networks);
+
+    int strongestRSSI = -127;
+
+    for (int i = 0; i < networks; i++) {
+        int rssi = WiFi.RSSI(i);
+
+        if (rssi > strongestRSSI) {
+        strongestRSSI = rssi;
+        }
+    }
 
     // Visszaallitas ESP-NOW csatornara
     esp_wifi_set_channel(
